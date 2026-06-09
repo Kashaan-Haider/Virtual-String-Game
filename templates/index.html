@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hand Tracker — Neon Vision</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <style>
+    /* ─── Reset & Base ─────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #060a10;
+      --surface:     #0d1420;
+      --border:      rgba(0, 255, 180, 0.18);
+      --glow-green:  #00ffb4;
+      --glow-cyan:   #00d4ff;
+      --glow-pink:   #ff00cc;
+      --glow-orange: #ff6400;
+      --glow-purple: #a855f7;
+      --text:        #e2eaf5;
+      --muted:       #5a6a82;
+      --font-ui:     'Outfit', sans-serif;
+      --font-mono:   'Share Tech Mono', monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      overflow-x: hidden;
+    }
+
+    /* ─── Animated background grid ─────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        linear-gradient(rgba(0,255,180,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,255,180,.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─── Layout ────────────────────────────────────── */
+    .app {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 40px;
+      gap: 24px;
+    }
+
+    /* ─── Header ────────────────────────────────────── */
+    header {
+      width: 100%;
+      max-width: 1100px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #00ffb4 0%, #00d4ff 50%, #a855f7 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      box-shadow: 0 0 20px rgba(0,255,180,0.5);
+      animation: pulse-icon 3s ease-in-out infinite;
+    }
+
+    @keyframes pulse-icon {
+      0%, 100% { box-shadow: 0 0 20px rgba(0,255,180,0.5); }
+      50%       { box-shadow: 0 0 36px rgba(0,212,255,0.8); }
+    }
+
+    .logo-text h1 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--glow-green), var(--glow-cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    .logo-text p {
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: 1px;
+    }
+
+    /* Status badge */
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0,255,180,0.07);
+      border: 1px solid rgba(0,255,180,0.2);
+      border-radius: 100px;
+      padding: 6px 16px;
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      color: var(--glow-green);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--glow-green);
+      animation: blink 1.2s ease-in-out infinite;
+      box-shadow: 0 0 8px var(--glow-green);
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.25; }
+    }
+
+    /* ─── Stats Bar ─────────────────────────────────── */
+    .stats-bar {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+      width: 100%;
+      max-width: 1100px;
+    }
+
+    .stat-card {
+      flex: 1;
+      min-width: 130px;
+      max-width: 200px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color .3s, box-shadow .3s;
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      border-radius: 14px 14px 0 0;
+    }
+
+    .stat-card.fps::before    { background: linear-gradient(90deg, var(--glow-green), transparent); }
+    .stat-card.hands::before  { background: linear-gradient(90deg, var(--glow-cyan),  transparent); }
+    .stat-card.lat::before    { background: linear-gradient(90deg, var(--glow-pink),  transparent); }
+    .stat-card.mode::before   { background: linear-gradient(90deg, var(--glow-purple),transparent); }
+
+    .stat-card:hover {
+      border-color: rgba(0,255,180,.4);
+      box-shadow: 0 0 18px rgba(0,255,180,0.08);
+    }
+
+    .stat-label {
+      font-size: 0.68rem;
+      letter-spacing: 1.8px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 1.6rem;
+      font-weight: 400;
+      line-height: 1;
+    }
+
+    .stat-card.fps   .stat-value { color: var(--glow-green);  text-shadow: 0 0 12px rgba(0,255,180,.6); }
+    .stat-card.hands .stat-value { color: var(--glow-cyan);   text-shadow: 0 0 12px rgba(0,212,255,.6); }
+    .stat-card.lat   .stat-value { color: var(--glow-pink);   text-shadow: 0 0 12px rgba(255,0,204,.5); }
+    .stat-card.mode  .stat-value { color: var(--glow-purple); font-size: 1rem; line-height: 1.6; }
+
+    /* ─── Video Container ───────────────────────────── */
+    .video-wrapper {
+      width: 100%;
+      max-width: 1100px;
+      position: relative;
+    }
+
+    .video-shell {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow:
+        0 0 0 1px rgba(0,255,180,.05),
+        0 0 40px rgba(0,255,180,.08),
+        0 20px 60px rgba(0,0,0,.6);
+    }
+
+    /* Corner decorations */
+    .video-shell::before,
+    .video-shell::after {
+      content: '';
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .video-shell::before {
+      top: 0; left: 0;
+      border-top: 2px solid var(--glow-green);
+      border-left: 2px solid var(--glow-green);
+      border-radius: 20px 0 0 0;
+    }
+    .video-shell::after {
+      bottom: 0; right: 0;
+      border-bottom: 2px solid var(--glow-cyan);
+      border-right: 2px solid var(--glow-cyan);
+      border-radius: 0 0 20px 0;
+    }
+
+    #stream {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16/9;
+      object-fit: cover;
+    }
+
+    /* Loading overlay */
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6,10,16,.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      z-index: 10;
+      border-radius: 20px;
+      transition: opacity .6s ease;
+    }
+
+    .loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 3px solid rgba(0,255,180,.15);
+      border-top-color: var(--glow-green);
+      border-right-color: var(--glow-cyan);
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      color: var(--glow-green);
+      letter-spacing: 3px;
+      animation: flicker 2s linear infinite;
+    }
+
+    @keyframes flicker {
+      0%,100% { opacity: 1; }
+      92%      { opacity: 1; }
+      94%      { opacity: 0.4; }
+      96%      { opacity: 1; }
+      98%      { opacity: 0.2; }
+    }
+
+    /* Scan line effect on video */
+    .scanlines {
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent,
+        transparent 3px,
+        rgba(0,0,0,.10) 3px,
+        rgba(0,0,0,.10) 4px
+      );
+      pointer-events: none;
+      z-index: 2;
+      border-radius: 20px;
+    }
+
+    /* ─── Controls ──────────────────────────────────── */
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+      width: 100%;
+      max-width: 1100px;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 22px;
+      border-radius: 10px;
+      border: 1px solid rgba(0,255,180,.25);
+      background: rgba(0,255,180,.06);
+      color: var(--glow-green);
+      font-family: var(--font-ui);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .25s;
+      letter-spacing: 0.5px;
+    }
+
+    .btn:hover {
+      background: rgba(0,255,180,.15);
+      border-color: rgba(0,255,180,.5);
+      box-shadow: 0 0 20px rgba(0,255,180,.2);
+      transform: translateY(-1px);
+    }
+
+    .btn:active { transform: translateY(0); }
+
+    .btn.secondary {
+      color: var(--glow-cyan);
+      border-color: rgba(0,212,255,.25);
+      background: rgba(0,212,255,.06);
+    }
+    .btn.secondary:hover {
+      background: rgba(0,212,255,.14);
+      border-color: rgba(0,212,255,.5);
+      box-shadow: 0 0 20px rgba(0,212,255,.2);
+    }
+
+    /* ─── Legend ────────────────────────────────────── */
+    .legend {
+      width: 100%;
+      max-width: 1100px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 24px;
+    }
+
+    .legend h3 {
+      font-size: 0.72rem;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .legend-grid {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255,255,255,.03);
+      border-radius: 10px;
+      padding: 8px 14px;
+      border: 1px solid rgba(255,255,255,.05);
+      transition: background .2s;
+    }
+
+    .legend-item:hover { background: rgba(255,255,255,.06); }
+
+    .swatch {
+      width: 32px;
+      height: 4px;
+      border-radius: 4px;
+    }
+
+    .legend-name {
+      font-size: 0.82rem;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* ─── Footer ────────────────────────────────────── */
+    footer {
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 1px;
+    }
+
+    footer a { color: var(--glow-cyan); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    /* ─── Fullscreen ────────────────────────────────── */
+    .video-shell:fullscreen { border-radius: 0; }
+    .video-shell:-webkit-full-screen { border-radius: 0; }
+
+    /* ─── Responsive ────────────────────────────────── */
+    @media (max-width: 640px) {
+      .logo-text h1 { font-size: 1.15rem; }
+      .stat-value { font-size: 1.3rem; }
+    }
+  </style>
+</head>
+<body>
+
+<main class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🖐</div>
+      <div class="logo-text">
+        <h1>Hand Tracker</h1>
+        <p>Neon Vision · Real-Time</p>
+      </div>
+    </div>
+    <div class="status-badge" id="status-badge">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="status-text">CONNECTING</span>
+    </div>
+  </header>
+
+  <!-- Stats Bar -->
+  <div class="stats-bar">
+    <div class="stat-card fps">
+      <div class="stat-label">Frame Rate</div>
+      <div class="stat-value" id="fps-val">—</div>
+    </div>
+    <div class="stat-card hands">
+      <div class="stat-label">Hands Detected</div>
+      <div class="stat-value" id="hands-val">—</div>
+    </div>
+    <div class="stat-card lat">
+      <div class="stat-label">Process Latency</div>
+      <div class="stat-value" id="lat-val">—</div>
+    </div>
+    <div class="stat-card mode">
+      <div class="stat-label">Tracking Engine</div>
+      <div class="stat-value">MediaPipe<br/>Hands v2</div>
+    </div>
+  </div>
+
+  <!-- Video -->
+  <div class="video-wrapper">
+    <div class="video-shell" id="video-shell">
+
+      <!-- Loading overlay -->
+      <div class="loading-overlay" id="loading-overlay">
+        <div class="spinner"></div>
+        <div class="loading-text">INITIALIZING STREAM…</div>
+      </div>
+
+      <!-- Scanlines -->
+      <div class="scanlines"></div>
+
+      <!-- MJPEG stream -->
+      <img id="stream" src="/video_feed" alt="Hand Tracking Live Feed"
+           onload="onStreamLoad()" onerror="onStreamError()" />
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn" id="btn-fullscreen" onclick="toggleFullscreen()">
+      ⛶ Fullscreen
+    </button>
+    <button class="btn secondary" id="btn-snapshot" onclick="takeSnapshot()">
+      📷 Snapshot
+    </button>
+    <button class="btn secondary" id="btn-refresh" onclick="refreshStream()">
+      ↺ Reconnect
+    </button>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <h3>Neon Thread Color Guide</h3>
+    <div class="legend-grid">
+      <div class="legend-item">
+        <div class="swatch" style="background:linear-gradient(90deg,#ff6400,#ff8c00);box-shadow:0 0 8px #ff6400aa;"></div>
+        <span class="legend-name">Thumb</span>
+      </div>
+      <div class="legend-item">
+        <div class="swatch" style="background:linear-gradient(90deg,#00ffb4,#00e08a);box-shadow:0 0 8px #00ffb4aa;"></div>
+        <span class="legend-name">Index Finger</span>
+      </div>
+      <div class="legend-item">
+        <div class="swatch" style="background:linear-gradient(90deg,#ff00cc,#cc00ff);box-shadow:0 0 8px #ff00ccaa;"></div>
+        <span class="legend-name">Middle Finger</span>
+      </div>
+      <div class="legend-item">
+        <div class="swatch" style="background:linear-gradient(90deg,#00d4ff,#00aaff);box-shadow:0 0 8px #00d4ffaa;"></div>
+        <span class="legend-name">Ring Finger</span>
+      </div>
+      <div class="legend-item">
+        <div class="swatch" style="background:linear-gradient(90deg,#ff3200,#ff6400);box-shadow:0 0 8px #ff3200aa;"></div>
+        <span class="legend-name">Pinky</span>
+      </div>
+      <div class="legend-item">
+        <div class="swatch" style="background:linear-gradient(90deg,#ffff00,#00ffff);box-shadow:0 0 8px #ffff00aa;"></div>
+        <span class="legend-name">Palm / Wrist</span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Built with <a href="https://mediapipe.dev" target="_blank">MediaPipe</a> ·
+    <a href="https://opencv.org" target="_blank">OpenCV</a> ·
+    <a href="https://flask.palletsprojects.com" target="_blank">Flask</a>
+    &nbsp;|&nbsp; Real-Time Hand Tracking System
+  </footer>
+
+</main>
+
+<script>
+  // ─── Stream status ──────────────────────────────────
+  const overlay    = document.getElementById('loading-overlay');
+  const statusDot  = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+
+  function onStreamLoad() {
+    overlay.classList.add('hidden');
+    statusText.textContent = 'LIVE';
+    statusDot.style.background = '#00ffb4';
+    statusDot.style.boxShadow  = '0 0 8px #00ffb4';
+  }
+
+  function onStreamError() {
+    overlay.classList.remove('hidden');
+    statusText.textContent = 'RECONNECTING…';
+    statusDot.style.background = '#ff6400';
+    statusDot.style.boxShadow  = '0 0 8px #ff6400';
+    setTimeout(refreshStream, 2000);
+  }
+
+  // ─── Stats polling ──────────────────────────────────
+  async function pollStats() {
+    try {
+      const res  = await fetch('/stats');
+      const data = await res.json();
+      document.getElementById('fps-val').textContent   = data.fps   + ' fps';
+      document.getElementById('hands-val').textContent = data.hands + ' / 2';
+      document.getElementById('lat-val').textContent   = data.latency_ms + ' ms';
+    } catch (_) { /* ignore */ }
+  }
+
+  setInterval(pollStats, 500);
+
+  // ─── Fullscreen ─────────────────────────────────────
+  function toggleFullscreen() {
+    const shell = document.getElementById('video-shell');
+    if (!document.fullscreenElement) {
+      shell.requestFullscreen().catch(err => console.warn(err));
+    } else {
+      document.exitFullscreen();
+    }
+  }
+
+  // Update button label on change
+  document.addEventListener('fullscreenchange', () => {
+    const btn = document.getElementById('btn-fullscreen');
+    btn.textContent = document.fullscreenElement ? '⛶ Exit Fullscreen' : '⛶ Fullscreen';
+  });
+
+  // ─── Snapshot ───────────────────────────────────────
+  function takeSnapshot() {
+    const img    = document.getElementById('stream');
+    const canvas = document.createElement('canvas');
+    canvas.width  = img.naturalWidth  || img.width;
+    canvas.height = img.naturalHeight || img.height;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    const link = document.createElement('a');
+    link.download = `hand-tracker-${Date.now()}.jpg`;
+    link.href = canvas.toDataURL('image/jpeg', 0.92);
+    link.click();
+  }
+
+  // ─── Reconnect ──────────────────────────────────────
+  function refreshStream() {
+    const img = document.getElementById('stream');
+    img.src = '/video_feed?' + Date.now();
+  }
+
+  // ─── Keyboard shortcuts ─────────────────────────────
+  document.addEventListener('keydown', e => {
+    if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    if (e.key === 's' || e.key === 'S') takeSnapshot();
+  });
+</script>
+
+</body>
+</html>
